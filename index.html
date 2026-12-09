@@ -95,10 +95,15 @@ nav.tabs .badge{background:var(--orange);color:#fff;border-radius:99px;font-size
 .vt svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
 .grid.list{grid-template-columns:1fr;gap:10px}
 .grid.list .item{flex-direction:row;align-items:stretch}
-.grid.list .thumb{flex:0 0 112px;aspect-ratio:1;align-self:flex-start;margin:10px 0 10px 10px;border-radius:10px;font-size:24px}
-.grid.list .item .b{flex:1;padding:10px 12px}
-.item .d{color:var(--mute);font-size:14px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.grid:not(.list) .item .d{display:none}
+.grid.list{gap:6px}
+.grid.list .item{border-radius:10px;align-items:center}
+.grid.list .thumb{flex:0 0 56px;aspect-ratio:1;margin:6px 0 6px 6px;border-radius:8px;font-size:18px}
+.grid.list .item .b{flex:1;padding:6px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+.grid.list .item .t{font-size:15px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.grid.list .rate,.grid.list .item .d,.grid.list .who{display:none}
+.grid.list .cr{font-size:16px}
+.grid.list .item .b>.row{flex:0 0 auto}
+.item .d{display:none}
 </style>
 <div id="toast" role="status" aria-live="polite"></div>
 <main class="wrap" id="view"><p class="mute">Loading…</p></main>
@@ -191,7 +196,7 @@ async function browse(kind) {
       <span class="t">${esc(it.title)}</span>
       ${isWant || !it.description ? '' : `<span class="d">${esc(it.description)}</span>`}
       ${isWant ? '' : `<span class="row" style="gap:6px"><span class="cr">${it.asking_credits ?? '—'} cr</span>${rateTag(it)}</span>`}
-      <span class="mute">${esc(it.owner_name)}${it.owner_area ? ' · ' + esc(it.owner_area) : ''}</span></div></a>`).join('');
+      <span class="mute who">${esc(it.owner_name)}${it.owner_area ? ' · ' + esc(it.owner_area) : ''}</span></div></a>`).join('');
   };
   const q = document.getElementById('q'), cat = document.getElementById('cat');
   let deb; q.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(run, 300); });
