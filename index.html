@@ -77,7 +77,7 @@ nav.tabs .badge{background:var(--orange);color:#fff;border-radius:99px;font-size
 .thumb{aspect-ratio:4/3;background:var(--greenbg);display:grid;place-items:center;color:var(--green);font:700 30px Archivo,sans-serif;overflow:hidden}
 .thumb img{width:100%;height:100%;object-fit:cover}
 .item .b{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px}
-.item .t{font-weight:600;line-height:1.25}
+.item .t{font-weight:600;font-size:15px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .cr{font:800 18px Archivo,sans-serif;color:var(--green);white-space:nowrap}
 .rate{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;white-space:nowrap}
 .rate.good{background:#e1f2e1;color:var(--good)}.rate.fair{background:#f7eecb;color:var(--fair)}
@@ -99,12 +99,11 @@ nav.tabs .badge{background:var(--orange);color:#fff;border-radius:99px;font-size
 .grid.list .item{border-radius:10px;align-items:center}
 .grid.list .thumb{flex:0 0 56px;aspect-ratio:1;margin:6px 0 6px 6px;border-radius:8px;font-size:18px}
 .grid.list .item .b{flex:1;padding:6px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
-.grid.list .item .t{font-size:15px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.grid.list .item .t{font-size:14px;-webkit-line-clamp:1}
 .grid.list .rate,.grid.list .item .d,.grid.list .who{display:none}
 .grid.list .cr{font-size:16px}
 .grid.list .item .b>.row{flex:0 0 auto}
 .item .d{display:none}
-.acc{font-size:12px;font-weight:600;color:var(--mute)}.acc::before{content:'⇄ ';color:var(--orange)}
 .item .b>div{display:flex;flex-direction:column;gap:2px}
 </style>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -119,8 +118,6 @@ const sb = supabase.createClient(URL_, KEY);
 const view = document.getElementById('view');
 const CATS = ['Food','Firewood','Garden','Tools','Animals & feed','Building','Household','Kids','Clothing','Books','Bikes & outdoors','Vehicles & parts','Other'];
 const CONDS = {new:'New',as_new:'As new',good:'Good',fair:'Fair',for_parts:'For parts'};
-const ACC = {both:'Goods or credits',goods:'Goods only',credits:'Credits only'};
-const accTag = it => it.kind === 'want' ? '' : `<span class="acc ${esc(it.accepts || 'both')}">${ACC[it.accepts || 'both']}</span>`;
 const RATE = {good:'Good ask',fair:'Fair ask',unrealistic:'Unrealistic ask',not_enough_data:'Not rated yet',pending:'Rating soon'};
 const REASON = {joining_grant:'Welcome credits',founder_bonus:'Founder bonus',listing_bonus:'Listed an item',swap_bonus:'Completed a swap',
   swap_hold:'Held for a swap',swap_refund:'Swap cancelled — returned',swap_payment:'Swap credits',swap_topup:'Swap top-up',
@@ -168,6 +165,12 @@ async function names(ids) {
   const { data } = await sb.rpc('member_names', { p_ids: u });
   return Object.fromEntries((data || []).map(m => [m.id, m]));
 }
+async function aliasProblem(a) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{1,18}[A-Za-z0-9]$/.test(a)) return 'Alias: 3–20 letters, numbers, spaces, . _ - (start and end with a letter or number).';
+  const { data, error } = await sb.rpc('alias_available', { p_alias: a });
+  if (error) return error.message;
+  return data ? null : 'That alias is taken. Try another.';
+}
 function needSignIn(what) {
   view.innerHTML = `<div class="card empty"><h2>Sign in to ${esc(what)}</h2><p>You can browse without an account. To list or swap, sign up — it's free, and new members get a 7-day trial and starting credits.</p><a class="btn primary" href="#account" style="display:inline-flex;align-items:center">Sign up or sign in</a></div>`;
 }
@@ -197,7 +200,7 @@ async function browse(kind) {
     const res = document.getElementById('results');
     if (!data.length) { res.innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing here yet.${me ? ' <a href="#list">List something</a>.' : ''}</div>`; return; }
     res.innerHTML = data.map(it => `<a class="item" href="#item-${it.id}">${isWant ? '' : thumb(it)}<div class="b">
-      <div><span class="t">${esc(it.title)}</span>${accTag(it)}</div>
+      <div><span class="t">${esc(it.title)}</span></div>
       ${isWant || !it.description ? '' : `<span class="d">${esc(it.description)}</span>`}
       ${isWant ? '' : `<span class="row" style="gap:6px"><span class="cr">${it.asking_credits ?? '—'} cr</span>${rateTag(it)}</span>`}
       <span class="mute who">${esc(it.owner_name)}${it.owner_area ? ' · ' + esc(it.owner_area) : ''}</span></div></a>`).join('');
@@ -222,7 +225,6 @@ async function itemPage(id) {
    <div class="stack"><h1>${esc(it.title)}</h1>
     ${it.kind === 'want' ? '<span class="rate pending">Wanted</span>' : `<div class="row"><span class="cr" style="font-size:26px">${it.asking_credits ?? '—'} credits</span>${rateTag(it)}</div>
     ${it.price_rating_note ? `<p class="mute">${esc(it.price_rating_note)}</p>` : ''}`}
-    ${it.kind === 'want' ? '' : `<p><b>Takes:</b> ${ACC[it.accepts || 'both']}</p>`}
     ${it.condition ? `<p><b>Condition:</b> ${esc(CONDS[it.condition])}</p>` : ''}
     ${it.category ? `<p><b>Category:</b> ${esc(it.category)}</p>` : ''}
     <p style="white-space:pre-wrap">${esc(it.description || '')}</p>
@@ -281,11 +283,11 @@ function listPage(edit) {
    <form id="lf" class="card" style="max-width:560px">
     ${edit ? '' : `<label>What is it?</label><div class="row"><label class="row" style="margin:0;font-weight:500"><input type="radio" name="kind" value="have" checked style="width:22px;min-height:22px"> Something I have to swap</label>
      <label class="row" style="margin:0;font-weight:500"><input type="radio" name="kind" value="want" style="width:22px;min-height:22px"> Something I want</label></div>`}
-    <label for="ti">Title</label><input id="ti" required maxlength="80" value="${esc(it.title || '')}" placeholder="e.g. Trailer load of dry pine firewood">
+    <label for="ti">Title</label><input id="ti" required maxlength="60" value="${esc(it.title || '')}" placeholder="e.g. Pine firewood, trailer load">
+    <p class="mute">Keep it short. Put the details in the description.</p>
     <label for="ca">Category</label><select id="ca">${CATS.map(c => `<option ${c === it.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     <div id="haveOnly">
      <label for="co">Condition</label><select id="co">${Object.entries(CONDS).map(([k, v]) => `<option value="${k}" ${k === (it.condition || 'good') ? 'selected' : ''}>${v}</option>`).join('')}</select>
-     <label for="ac">What you'll take for it</label><select id="ac">${Object.entries(ACC).map(([k, v]) => `<option value="${k}" ${k === (it.accepts || 'both') ? 'selected' : ''}>${v}</option>`).join('')}</select>
      <label for="pr">Your asking price (credits)</label><input id="pr" type="number" min="0" step="1" value="${it.asking_credits ?? ''}" placeholder="1 credit is about $1 of second-hand value">
      <p class="mute">We'll compare it with similar items and show whether it's a good, fair or unrealistic ask.</p>
      ${edit ? '' : `<label for="ph">Photos (up to 4)</label><input id="ph" type="file" accept="image/jpeg,image/png,image/webp" multiple>`}
@@ -304,7 +306,7 @@ function listPage(edit) {
       const pr = document.getElementById('pr').value;
       const row = { title: document.getElementById('ti').value.trim(), category: document.getElementById('ca').value,
         description: document.getElementById('de').value.trim() || null };
-      if (kind === 'have') { row.condition = document.getElementById('co').value; row.accepts = document.getElementById('ac').value; row.asking_credits = pr === '' ? null : parseInt(pr, 10); }
+      if (kind === 'have') { row.condition = document.getElementById('co').value; row.asking_credits = pr === '' ? null : parseInt(pr, 10); }
       if (edit) {
         const { error } = await sb.from('items').update(row).eq('id', edit.id);
         if (error) throw error;
@@ -474,19 +476,23 @@ async function accountPage() {
     const s = summary || {};
     view.innerHTML = `<h1>Me</h1><div class="card stack" style="max-width:520px">
      <p class="mute">${esc(me.email)}</p>
-     <form id="pf"><label for="dn">Display name</label><input id="dn" value="${esc(s.display_name || '')}" maxlength="40" required>
+     <form id="pf"><label for="dn">Alias</label><input id="dn" value="${esc(s.display_name || '')}" minlength="3" maxlength="20" required>
+      <p class="mute">What other members see. Not your real name unless you want it to be.</p>
       <label for="ar">Area</label><input id="ar" value="${esc(s.area || '')}" maxlength="60" placeholder="e.g. Elgin, Ashburton">
       <p></p><button class="primary" type="submit">Save</button></form>
      <div class="row"><a class="btn" href="#mine" style="display:inline-flex;align-items:center">My items</a><a class="btn" href="#wallet" style="display:inline-flex;align-items:center">Credits</a><button id="so">Sign out</button></div></div>`;
     document.getElementById('pf').onsubmit = async e => { e.preventDefault();
-      const { error } = await sb.from('members').update({ display_name: document.getElementById('dn').value.trim(), area: document.getElementById('ar').value.trim() || null }).eq('id', me.id);
-      if (error) return fail(error); toast('Saved'); };
+      const alias = document.getElementById('dn').value.trim();
+      const bad = await aliasProblem(alias); if (bad) return toast(bad, true);
+      const { error } = await sb.from('members').update({ display_name: alias, area: document.getElementById('ar').value.trim() || null }).eq('id', me.id);
+      if (error) return fail(error.code === '23505' ? 'That alias is taken. Try another.' : error); toast('Saved'); };
     document.getElementById('so').onclick = async () => { await sb.auth.signOut(); await loadMe(); location.hash = 'browse'; };
     return;
   }
   view.innerHTML = `<div class="card stack" style="max-width:460px;margin:0 auto"><h1 id="ah">Join BarterHub</h1>
    <p class="mute" id="ap">Free to join. New members get a 7-day trial with full features, plus starting credits — the first 1,000 members are Founders.</p>
-   <form id="af"><div id="joinOnly"><label for="nm">Your name</label><input id="nm" maxlength="40" autocomplete="name">
+   <form id="af"><div id="joinOnly"><label for="nm">Alias</label><input id="nm" minlength="3" maxlength="20" autocomplete="nickname" placeholder="e.g. PaddockPete">
+    <p class="mute">What other members see. 3–20 letters, numbers, spaces, . _ -</p>
     <label for="ar2">Area</label><input id="ar2" maxlength="60" placeholder="e.g. Elgin, Ashburton"></div>
     <label for="em">Email</label><input id="em" type="email" required autocomplete="email">
     <label for="pw">Password</label><input id="pw" type="password" required minlength="8" autocomplete="new-password">
@@ -502,9 +508,10 @@ async function accountPage() {
     e.preventDefault();
     const email = document.getElementById('em').value.trim(), password = document.getElementById('pw').value;
     if (joining) {
-      const name = document.getElementById('nm').value.trim(), area = document.getElementById('ar2').value.trim();
-      try { localStorage.setItem('bh_profile', JSON.stringify({ name, area })); } catch (_) {}
-      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+      const alias = document.getElementById('nm').value.trim(), area = document.getElementById('ar2').value.trim();
+      const bad = await aliasProblem(alias); if (bad) return toast(bad, true);
+      try { localStorage.setItem('bh_profile', JSON.stringify({ area })); } catch (_) {}
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { alias }, emailRedirectTo: location.origin + location.pathname } });
       if (error) return fail(error);
       if (!data.session) { view.innerHTML = `<div class="card empty"><h2>Check your email</h2><p>We've sent a link to ${esc(email)}. Open it to finish joining.</p></div>`; return; }
     } else {
@@ -517,8 +524,8 @@ async function accountPage() {
 async function afterSignIn() {
   await loadMe();
   let p = null; try { p = JSON.parse(localStorage.getItem('bh_profile') || 'null'); } catch (_) {}
-  if (me && p && p.name) {
-    await sb.from('members').update({ display_name: p.name, area: p.area || null }).eq('id', me.id);
+  if (me && p && p.area) {
+    await sb.from('members').update({ area: p.area }).eq('id', me.id);
     try { localStorage.removeItem('bh_profile'); } catch (_) {}
     await loadMe();
   }
