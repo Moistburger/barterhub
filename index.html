@@ -455,18 +455,41 @@ async function walletPage() {
   await loadMe();
   const { data: led } = await sb.from('token_ledger').select('*').order('created_at', { ascending: false }).limit(100);
   const s = summary || {};
-  const pct = s.limit ? Math.min(100, Math.round(100 * s.balance / s.limit)) : 0;
+  const est = !!s.established;
+  const pct = est ? 100 : s.limit ? Math.min(100, Math.round(100 * s.balance / s.limit)) : 0;
+  const nowD = new Date(), ty = nowD.getMonth() >= 3 ? nowD.getFullYear() + 1 : nowD.getFullYear();
   view.innerHTML = `<h1>Credits</h1>
    <div class="card stack"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><span class="mute">Balance</span><div class="cr" style="font-size:44px">${s.balance ?? 0}</div></div>
-    <div style="text-align:right"><span class="mute">Limit</span><div class="cr" style="font-size:22px">${s.limit ?? 0}</div></div></div>
+    <div style="text-align:right"><span class="mute">Limit</span><div class="cr" style="font-size:22px">${est ? 'Unlimited' : (s.limit ?? 0)}</div></div></div>
     <div style="height:12px;background:var(--greenbg);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div>
+    ${est ? `<p><b>Established member.</b> No limit on credits you earn from other members in swaps. Free credits (welcome, listing and swap bonuses): ${s.free_credits_held ?? 0} of ${s.limit} max.</p>` : ''}
     <p class="mute">Your limit grows by 25 every month you're a member, up to 500. Credits can't be bought or cashed out — they only even out swaps.
      Credits from welcome bonuses and rewards fade by 10 a month if you're inactive; credits you get from other members in swaps never do.</p>
+    ${est ? '' : `<p class="mute">Become an <b>established member</b> for unlimited swap credits: 10 completed swaps in 30 days, with at least 5 different members, goods in every swap, account at least 90 days old. Free credits always stay capped at your limit.</p>`}
     <p><b>Plan:</b> ${esc(s.tier === 'trial' ? 'Trial (full member features)' : s.tier === 'member' ? 'Member' : 'Free')}${s.trial_ends ? ' until ' + fmtDate(s.trial_ends) : ''}${s.founder ? ' · <b>Founder</b>' : ''}</p></div>
+   <h2 style="margin-top:20px">Tax year statement</h2>
+   <div class="card stack"><p class="mute">Swapping goods can count as income for tax. This is a record of your swaps for the NZ tax year (1 April to 31 March). It isn't tax advice.</p>
+    <div class="row"><select id="ty" style="width:auto">${[ty, ty - 1].map(y => `<option value="${y}">1 Apr ${y - 1} – 31 Mar ${y}</option>`).join('')}</select>
+    <button id="tyGo">Show</button></div><div id="tyOut"></div></div>
    <h2 style="margin-top:20px">History</h2>
    <div class="card"><table style="width:100%;border-collapse:collapse"><tbody>${(led || []).map(l => `<tr style="border-bottom:1px solid var(--line)">
      <td style="padding:8px 0">${esc(REASON[l.reason] || l.reason)}<br><span class="mute">${fmtDate(l.created_at)}</span></td>
      <td style="text-align:right;font-weight:700;white-space:nowrap;color:${l.amount > 0 ? 'var(--good)' : 'var(--bad)'}">${l.amount > 0 ? '+' : ''}${l.amount}</td></tr>`).join('') || '<tr><td class="mute">No credit history yet.</td></tr>'}</tbody></table></div>`;
+  document.getElementById('tyGo').onclick = async () => {
+    const { data: st, error } = await sb.rpc('my_credit_statement', { p_tax_year: +document.getElementById('ty').value });
+    if (error) return fail(error);
+    const row = (k, v) => `<tr style="border-bottom:1px solid var(--line)"><td style="padding:6px 0">${k}</td><td style="text-align:right;font-weight:700">${v}</td></tr>`;
+    document.getElementById('tyOut').innerHTML = `<table style="width:100%;border-collapse:collapse"><tbody>
+      ${row('Swaps completed', st.swaps_completed)}
+      ${row('Credits received from members', st.credits_received_from_members)}
+      ${row('Credits paid to members', st.credits_paid_to_members)}
+      ${row(`Items given (${st.items_given})`, st.items_given_value + ' cr')}
+      ${row(`Items received (${st.items_received})`, st.items_received_value + ' cr')}
+      ${row('Free credits from BarterHub', st.free_credits_granted)}
+      ${row('Credits removed (inactive)', st.credits_removed_inactive)}</tbody></table>
+      ${st.items.length ? `<details style="margin-top:10px"><summary>Items (${st.items.length})</summary>${st.items.map(x => `<p class="mute" style="margin:4px 0">Swap #${x.swap} · ${x.direction} · ${esc(x.item)} · ${x.value} cr</p>`).join('')}</details>` : ''}
+      <p class="mute">${esc(st.note)}</p><button onclick="print()">Print or save as PDF</button>`;
+  };
 }
 
 /* ---------- Account ---------- */
