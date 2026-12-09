@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BarterHub</title>
+<meta name="theme-color" content="#2f4a2a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical rural noticeboard; plain words, no fuss
+   IDEA: the general-store swap board — cards pinned up, a ledger for credits
+   COLOUR: paddock green, oat paper, one tractor-orange accent for actions
+   TYPE: Archivo for headings, Inter for reading */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f6f2e8,#151a14);--card:light-dark(#fffdf7,#1f261d);--ink:light-dark(#1d241b,#ecefe6);
+ --mute:light-dark(#5d6656,#a9b2a0);--line:light-dark(#e2dccb,#33402f);--green:light-dark(#2f4a2a,#9cc48e);
+ --greenbg:light-dark(#e3ecd9,#24331f);--orange:#d9621f;--good:#2e7d32;--fair:#8a6d00;--bad:#b3261e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;margin:0 0 .4em}
+h1{font-size:28px;font-weight:800}h2{font-size:21px;font-weight:700}h3{font-size:17px;font-weight:700}
+a{color:var(--green)}
+button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--green);background:var(--card);color:var(--green);cursor:pointer}
+button.primary,.btn.primary{background:var(--orange);border-color:var(--orange);color:#fff}
+button.danger{border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+.wrap{max-width:980px;margin:0 auto;padding:16px max(4vw,14px)}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stack>*+*{margin-top:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--green);color:#fff}
+header .wrap{display:flex;align-items:center;justify-content:space-between;padding-block:10px}
+.logo{font:800 22px Archivo,sans-serif;color:#fff;text-decoration:none;display:flex;align-items:center;gap:8px}
+.logo svg{width:28px;height:28px}
+.pill{background:rgba(255,255,255,.16);border-radius:99px;padding:6px 12px;font-weight:600;font-size:14px;color:#fff;text-decoration:none;white-space:nowrap}
+</style>
+<header><div class="wrap">
+ <a class="logo" href="#browse" aria-label="BarterHub home">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#d9621f"/><path d="M9 13h11l-3-3M23 19H12l3 3" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  BarterHub</a>
+ <a class="pill" id="credPill" href="#account">Sign in</a>
+</div></header>
+
+<style>
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;min-height:60px;font-size:12px;font-weight:600;color:var(--mute);text-decoration:none}
+nav.tabs a.on{color:var(--orange)}
+nav.tabs svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs .badge{background:var(--orange);color:#fff;border-radius:99px;font-size:11px;padding:0 6px;margin-left:2px}
+</style>
+<nav class="tabs" aria-label="Main">
+ <a href="#browse" data-t="browse"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Browse</a>
+ <a href="#wanted" data-t="wanted"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>Wanted</a>
+ <a href="#list" data-t="list"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>List</a>
+ <a href="#swaps" data-t="swaps"><svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg><span>Swaps<span id="swapBadge"></span></span></a>
+ <a href="#account" data-t="account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Me</a>
+</nav>
+
+<style>
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9;max-width:min(92vw,520px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:500;display:none}
+#toast.err{background:var(--bad);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;display:flex;flex-direction:column}
+.thumb{aspect-ratio:4/3;background:var(--greenbg);display:grid;place-items:center;color:var(--green);font:700 30px Archivo,sans-serif;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.item .b{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px}
+.item .t{font-weight:600;line-height:1.25}
+.cr{font:800 18px Archivo,sans-serif;color:var(--green);white-space:nowrap}
+.rate{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.rate.good{background:#e1f2e1;color:var(--good)}.rate.fair{background:#f7eecb;color:var(--fair)}
+.rate.unrealistic{background:#f9dcd9;color:var(--bad)}.rate.not_enough_data,.rate.pending{background:var(--greenbg);color:var(--mute)}
+.hero{background:var(--green);color:#fff;border-radius:16px;padding:20px;margin-bottom:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+.hero p{margin:.3em 0 0;opacity:.9}
+.hero svg{width:120px;height:90px}
+@media(max-width:520px){.hero{grid-template-columns:1fr}.hero svg{display:none}}
+.filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;margin-bottom:14px}
+.empty{text-align:center;padding:40px 16px;color:var(--mute)}
+</style>
+<div id="toast" role="status" aria-live="polite"></div>
+<main class="wrap" id="view"><p class="mute">Loading…</p></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const URL_ = 'https://isnwqyudytekttqbnxcb.supabase.co';
+const KEY = 'sb_publishable_WEJJFEfjI-erWrJgqMDvPw_xli7HM6n';
+const sb = supabase.createClient(URL_, KEY);
+const view = document.getElementById('view');
+const CATS = ['Food','Firewood','Garden','Tools','Animals & feed','Building','Household','Kids','Clothing','Books','Bikes & outdoors','Vehicles & parts','Other'];
+const CONDS = {new:'New',as_new:'As new',good:'Good',fair:'Fair',for_parts:'For parts'};
+const RATE = {good:'Good ask',fair:'Fair ask',unrealistic:'Unrealistic ask',not_enough_data:'Not rated yet',pending:'Rating soon'};
+const REASON = {joining_grant:'Welcome credits',founder_bonus:'Founder bonus',listing_bonus:'Listed an item',swap_bonus:'Completed a swap',
+  swap_hold:'Held for a swap',swap_refund:'Swap cancelled — returned',swap_payment:'Swap credits',swap_topup:'Swap top-up',
+  limit_adjustment:'Adjustment',admin_correction:'Correction',expiry:'Inactive month'};
+let me = null, summary = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const photo = p => `${URL_}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
+const thumb = it => it.photo_paths && it.photo_paths.length
+  ? `<div class="thumb"><img loading="lazy" alt="" src="${esc(photo(it.photo_paths[0]))}"></div>`
+  : `<div class="thumb">${esc((it.title || '?')[0].toUpperCase())}</div>`;
+const rateTag = it => it.kind === 'want' || it.asking_credits == null ? '' :
+  `<span class="rate ${esc(it.price_rating || 'pending')}" title="${esc(it.price_rating_note || '')}">${RATE[it.price_rating || 'pending']}</span>`;
+const fmtDate = d => new Date(d).toLocaleDateString('en-NZ', {day:'numeric', month:'short'});
+let tTimer;
+function toast(msg, err) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(tTimer); tTimer = setTimeout(() => t.style.display = 'none', err ? 6000 : 3500);
+}
+const fail = e => { toast((e && e.message) || String(e), true); };
+
+async function loadMe() {
+  const { data } = await sb.auth.getSession();
+  me = data.session ? data.session.user : null;
+  summary = null;
+  const pill = document.getElementById('credPill');
+  if (me) {
+    const r = await sb.rpc('my_summary');
+    summary = r.data;
+    pill.textContent = summary ? `${summary.balance} credits` : 'My account';
+    pill.href = '#wallet';
+    refreshBadge();
+  } else { pill.textContent = 'Sign in'; pill.href = '#account'; }
+}
+async function refreshBadge() {
+  if (!me) return;
+  const { data } = await sb.from('swaps').select('id,status').in('status', ['proposed','accepted','disputed']);
+  const n = (data || []).length;
+  document.getElementById('swapBadge').innerHTML = n ? `<span class="badge">${n}</span>` : '';
+}
+async function names(ids) {
+  const u = [...new Set(ids.filter(Boolean))];
+  if (!u.length) return {};
+  const { data } = await sb.rpc('member_names', { p_ids: u });
+  return Object.fromEntries((data || []).map(m => [m.id, m]));
+}
+function needSignIn(what) {
+  view.innerHTML = `<div class="card empty"><h2>Sign in to ${esc(what)}</h2><p>You can browse without an account. To list or swap, sign up — it's free, and new members get a 7-day trial and starting credits.</p><a class="btn primary" href="#account" style="display:inline-flex;align-items:center">Sign up or sign in</a></div>`;
+}
+
+/* ---------- Browse / Wanted ---------- */
+async function browse(kind) {
+  const isWant = kind === 'want';
+  view.innerHTML = `
+   ${isWant ? '' : `<section class="hero"><div><h1>Swap what you've got for what you need.</h1><p>People only — no shops, no dealers. Credits even out the difference.</p></div>
+    <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="6" y="40" width="44" height="34" rx="4" fill="#d9621f"/><rect x="70" y="30" width="44" height="44" rx="4" fill="#e3ecd9"/><path d="M30 26c16-18 44-18 60 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M84 20l6 6-8 3" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M90 84c-16 8-44 8-60 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".6"/></svg></section>`}
+   ${isWant ? '<h1>Wanted</h1><p class="mute">What members are looking for. Got one of these? List it and the AI will suggest a swap.</p>' : ''}
+   <div class="filters"><input id="q" type="search" placeholder="Search ${isWant ? 'wanted' : 'items'}…" aria-label="Search">
+   <select id="cat" aria-label="Category"><option value="">All categories</option>${CATS.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+   <div id="results" class="grid"></div>`;
+  const run = async () => {
+    const { data, error } = await sb.rpc('browse_items', { p_search: q.value.trim() || null, p_category: cat.value || null, p_kind: kind });
+    if (error) return fail(error);
+    const res = document.getElementById('results');
+    if (!data.length) { res.innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing here yet.${me ? ' <a href="#list">List something</a>.' : ''}</div>`; return; }
+    res.innerHTML = data.map(it => `<a class="item" href="#item-${it.id}">${isWant ? '' : thumb(it)}<div class="b">
+      <span class="t">${esc(it.title)}</span>
+      ${isWant ? '' : `<span class="row" style="gap:6px"><span class="cr">${it.asking_credits ?? '—'} cr</span>${rateTag(it)}</span>`}
+      <span class="mute">${esc(it.owner_name)}${it.owner_area ? ' · ' + esc(it.owner_area) : ''}</span></div></a>`).join('');
+  };
+  const q = document.getElementById('q'), cat = document.getElementById('cat');
+  let deb; q.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(run, 300); });
+  cat.addEventListener('change', run);
+  run();
+}
+
+/* ---------- Item detail + make offer ---------- */
+async function itemPage(id) {
+  const { data: it, error } = await sb.from('items').select('*').eq('id', id).maybeSingle();
+  if (error) return fail(error);
+  if (!it) { view.innerHTML = '<div class="card empty">This item is no longer listed.</div>'; return; }
+  const who = (await names([it.owner_id]))[it.owner_id] || {};
+  const mine = me && me.id === it.owner_id;
+  view.innerHTML = `<style>.gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px}.gal img{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/3;object-fit:cover;border-radius:14px;max-height:420px}
+    .det{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}@media(max-width:700px){.det{grid-template-columns:1fr}}</style>
+   <p><a href="#${it.kind === 'want' ? 'wanted' : 'browse'}">← Back</a></p>
+   <div class="det"><div>${it.photo_paths.length ? `<div class="gal">${it.photo_paths.map(p => `<img alt="" src="${esc(photo(p))}">`).join('')}</div>` : thumb(it)}</div>
+   <div class="stack"><h1>${esc(it.title)}</h1>
+    ${it.kind === 'want' ? '<span class="rate pending">Wanted</span>' : `<div class="row"><span class="cr" style="font-size:26px">${it.asking_credits ?? '—'} credits</span>${rateTag(it)}</div>
+    ${it.price_rating_note ? `<p class="mute">${esc(it.price_rating_note)}</p>` : ''}`}
+    ${it.condition ? `<p><b>Condition:</b> ${esc(CONDS[it.condition])}</p>` : ''}
+    ${it.category ? `<p><b>Category:</b> ${esc(it.category)}</p>` : ''}
+    <p style="white-space:pre-wrap">${esc(it.description || '')}</p>
+    <p class="mute">Listed by <b>${esc(who.display_name || 'a member')}</b>${who.area ? ' · ' + esc(who.area) : ''}${who.founder ? ' · Founder' : ''} · ${who.swaps_completed || 0} swaps</p>
+    <div id="act"></div></div></div>`;
+  const act = document.getElementById('act');
+  if (it.kind === 'want' || it.status !== 'listed') return;
+  if (!me) { act.innerHTML = '<a class="btn primary" href="#account" style="display:inline-flex;align-items:center">Sign up to swap for this</a>'; return; }
+  if (mine) { act.innerHTML = '<p class="mute">This is your listing. Manage it under <a href="#mine">My items</a>.</p>'; return; }
+  act.innerHTML = '<button class="primary" id="offerBtn">Make an offer</button>';
+  document.getElementById('offerBtn').onclick = () => offerForm(act, { other: it.owner_id, want: [it], swapId: null });
+}
+
+// Offer / counter-offer form. ctx: {other, want:[items], give:[ids], credits, swapId}
+async function offerForm(box, ctx) {
+  const [{ data: myItems }, { data: theirs }] = await Promise.all([
+    sb.from('items').select('id,title,asking_credits,status').eq('owner_id', me.id).eq('kind', 'have'),
+    sb.from('items').select('id,title,asking_credits,status').eq('owner_id', ctx.other).eq('kind', 'have')]);
+  const wantIds = new Set(ctx.want.map(i => i.id)), giveIds = new Set(ctx.give || []);
+  const pick = (arr, sel, name) => (arr || []).filter(i => i.status === 'listed' || sel.has(i.id)).map(i =>
+    `<label class="row" style="font-weight:500;margin:6px 0"><input type="checkbox" name="${name}" value="${i.id}" ${sel.has(i.id) ? 'checked' : ''} style="width:22px;min-height:22px">
+     <span style="flex:1">${esc(i.title)}</span><span class="mute">${i.asking_credits ?? '—'} cr</span></label>`).join('') || '<p class="mute">None listed.</p>';
+  const c = ctx.credits || 0;
+  box.innerHTML = `<form class="card stack" id="of"><h3>${ctx.swapId ? 'Counter-offer' : 'Your offer'}</h3>
+   <div><b>You get</b>${pick(theirs, wantIds, 'w')}</div>
+   <div><b>You give</b>${pick(myItems, giveIds, 'g')}</div>
+   <div class="row"><select id="dir" style="width:auto"><option value="1" ${c >= 0 ? 'selected' : ''}>I add credits</option><option value="-1" ${c < 0 ? 'selected' : ''}>I ask for credits</option></select>
+    <input id="amt" type="number" min="0" step="1" value="${Math.abs(c)}" style="width:110px" aria-label="Credits"></div>
+   <p class="mute" id="bal">${summary ? `You have ${summary.balance} credits.` : ''}</p>
+   <label for="msg">Message (optional)</label><textarea id="msg" placeholder="e.g. Can pick up Saturday morning"></textarea>
+   <div class="row"><button class="primary" type="submit">Send offer</button><button type="button" id="ofCancel">Cancel</button></div></form>`;
+  document.getElementById('ofCancel').onclick = () => route();
+  document.getElementById('of').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, get = n => [...f.querySelectorAll(`input[name=${n}]:checked`)].map(x => +x.value);
+    const credits = (+document.getElementById('dir').value) * (parseInt(document.getElementById('amt').value, 10) || 0);
+    const { data, error } = await sb.rpc('make_offer', { p_swap_id: ctx.swapId, p_other: ctx.other, p_want: get('w'), p_give: get('g'),
+      p_credits: credits, p_message: document.getElementById('msg').value.trim() || null });
+    if (error) return fail(error);
+    toast('Offer sent'); location.hash = 'swap-' + data;
+  };
+}
+
+/* ---------- List an item ---------- */
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82));
+}
+function listPage(edit) {
+  if (!me) return needSignIn('list an item');
+  const it = edit || { kind: 'have' };
+  view.innerHTML = `<h1>${edit ? 'Edit listing' : 'List an item'}</h1>
+   <form id="lf" class="card" style="max-width:560px">
+    ${edit ? '' : `<label>What is it?</label><div class="row"><label class="row" style="margin:0;font-weight:500"><input type="radio" name="kind" value="have" checked style="width:22px;min-height:22px"> Something I have to swap</label>
+     <label class="row" style="margin:0;font-weight:500"><input type="radio" name="kind" value="want" style="width:22px;min-height:22px"> Something I want</label></div>`}
+    <label for="ti">Title</label><input id="ti" required maxlength="80" value="${esc(it.title || '')}" placeholder="e.g. Trailer load of dry pine firewood">
+    <label for="ca">Category</label><select id="ca">${CATS.map(c => `<option ${c === it.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <div id="haveOnly">
+     <label for="co">Condition</label><select id="co">${Object.entries(CONDS).map(([k, v]) => `<option value="${k}" ${k === (it.condition || 'good') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+     <label for="pr">Your asking price (credits)</label><input id="pr" type="number" min="0" step="1" value="${it.asking_credits ?? ''}" placeholder="1 credit is about $1 of second-hand value">
+     <p class="mute">We'll compare it with similar items and show whether it's a good, fair or unrealistic ask.</p>
+     ${edit ? '' : `<label for="ph">Photos (up to 4)</label><input id="ph" type="file" accept="image/jpeg,image/png,image/webp" multiple>`}
+    </div>
+    <label for="de">Description</label><textarea id="de" maxlength="1500" placeholder="Size, age, anything a swapper should know">${esc(it.description || '')}</textarea>
+    <p></p><button class="primary" type="submit" id="lsub">${edit ? 'Save changes' : 'List it'}</button>
+   </form>`;
+  const haveOnly = document.getElementById('haveOnly');
+  const sync = () => { const k = edit ? edit.kind : document.querySelector('input[name=kind]:checked').value; haveOnly.style.display = k === 'want' ? 'none' : ''; };
+  document.querySelectorAll('input[name=kind]').forEach(r => r.onchange = sync); sync();
+  document.getElementById('lf').onsubmit = async e => {
+    e.preventDefault();
+    const btn = document.getElementById('lsub'); btn.disabled = true;
+    try {
+      const kind = edit ? edit.kind : document.querySelector('input[name=kind]:checked').value;
+      const pr = document.getElementById('pr').value;
+      const row = { title: document.getElementById('ti').value.trim(), category: document.getElementById('ca').value,
+        description: document.getElementById('de').value.trim() || null };
+      if (kind === 'have') { row.condition = document.getElementById('co').value; row.asking_credits = pr === '' ? null : parseInt(pr, 10); }
+      if (edit) {
+        const { error } = await sb.from('items').update(row).eq('id', edit.id);
+        if (error) throw error;
+        toast('Saved'); location.hash = 'mine'; return;
+      }
+      const paths = [];
+      const files = kind === 'have' ? [...(document.getElementById('ph').files || [])].slice(0, 4) : [];
+      for (const f of files) {
+        const blob = await shrink(f);
+        const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const { error } = await sb.storage.from('item-photos').upload(path, blob, { contentType: 'image/jpeg' });
+        if (error) throw error;
+        paths.push(path);
+      }
+      const { error } = await sb.from('items').insert({ ...row, kind, owner_id: me.id, photo_paths: paths });
+      if (error) throw error;
+      await loadMe();
+      toast(kind === 'have' ? 'Listed! +1 credit for listing (up to 20 a month)' : 'Added to your wanted list');
+      location.hash = 'mine';
+    } catch (err) { fail(err); btn.disabled = false; }
+  };
+}
+
+/* ---------- My items ---------- */
+async function minePage() {
+  if (!me) return needSignIn('see your items');
+  const { data, error } = await sb.from('items').select('*').eq('owner_id', me.id).order('created_at', { ascending: false });
+  if (error) return fail(error);
+  const st = { listed: 'Listed', in_offer: 'In a swap', swapped: 'Swapped', withdrawn: 'Withdrawn' };
+  view.innerHTML = `<div class="row" style="justify-content:space-between"><h1>My items</h1><a class="btn primary" href="#list" style="display:inline-flex;align-items:center">List an item</a></div>
+   <div class="stack">${data.length ? data.map(it => `<div class="card row" style="align-items:flex-start">
+     <div style="width:84px">${it.kind === 'want' ? '<div class="thumb" style="border-radius:10px;font-size:14px">Wanted</div>' : thumb(it)}</div>
+     <div style="flex:1;min-width:160px"><a href="#item-${it.id}"><b>${esc(it.title)}</b></a><br>
+      <span class="mute">${st[it.status]}${it.kind === 'have' ? ` · ${it.asking_credits ?? 'no price'} cr` : ''}</span> ${rateTag(it)}
+      ${it.price_rating_note ? `<br><span class="mute">${esc(it.price_rating_note)}</span>` : ''}</div>
+     <div class="row">${it.status === 'listed' ? `<button data-edit="${it.id}">Edit</button><button data-st="withdrawn" data-id="${it.id}">Withdraw</button>` :
+       it.status === 'withdrawn' ? `<button data-st="listed" data-id="${it.id}">Relist</button>` : ''}</div></div>`).join('')
+     : '<div class="card empty">Nothing listed yet. Start with a few things you have spare — and a few you want, so the AI can find swaps for you.</div>'}</div>`;
+  view.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+    const { error } = await sb.from('items').update({ status: b.dataset.st }).eq('id', b.dataset.id);
+    if (error) return fail(error); minePage();
+  });
+  view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => listPage(data.find(x => x.id == b.dataset.edit)));
+}
+
+/* ---------- Swaps ---------- */
+const STATUS = { proposed: 'Waiting for a reply', accepted: 'Agreed — hand-over next', disputed: 'In dispute', completed: 'Completed',
+  declined: 'Declined', cancelled: 'Cancelled', expired: 'Expired' };
+async function swapData(ids) {
+  const { data: swaps } = await sb.from('swaps').select('*, swap_legs(*), swap_offers(*)').in('id', ids);
+  const itemIds = [...new Set(swaps.flatMap(s => s.swap_legs.map(l => l.item_id)).filter(Boolean))];
+  const { data: items } = itemIds.length ? await sb.from('items').select('id,title,photo_paths,asking_credits').in('id', itemIds) : { data: [] };
+  const im = Object.fromEntries((items || []).map(i => [i.id, i]));
+  const nm = await names(swaps.flatMap(s => s.swap_legs.flatMap(l => [l.from_member, l.to_member])));
+  return { swaps, im, nm };
+}
+function describe(s, im, nm) {
+  const n = id => id === me.id ? 'you' : esc((nm[id] || {}).display_name || 'a member');
+  const give = s.swap_legs.filter(l => l.from_member === me.id), get = s.swap_legs.filter(l => l.to_member === me.id);
+  const line = l => l.item_id ? `<b>${esc((im[l.item_id] || {}).title || 'item')}</b>` : `<b>${l.tokens} credits</b>`;
+  return `<p><span class="mute">You give:</span> ${give.map(l => `${line(l)} to ${n(l.to_member)}`).join(', ') || 'nothing'}</p>
+          <p><span class="mute">You get:</span> ${get.map(l => `${line(l)} from ${n(l.from_member)}`).join(', ') || 'nothing'}</p>`;
+}
+async function swapsPage() {
+  if (!me) return needSignIn('see your swaps');
+  const { data: list, error } = await sb.from('swaps').select('id').order('created_at', { ascending: false }).limit(50);
+  if (error) return fail(error);
+  if (!list.length) { view.innerHTML = '<h1>Swaps</h1><div class="card empty">No swaps yet. Find something on <a href="#browse">Browse</a> and make an offer.</div>'; return; }
+  const { swaps, im, nm } = await swapData(list.map(s => s.id));
+  swaps.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const open = s => ['proposed', 'accepted', 'disputed'].includes(s.status);
+  view.innerHTML = `<h1>Swaps</h1><div class="stack">${swaps.map(s => `<a class="card" href="#swap-${s.id}" style="display:block;text-decoration:none;color:inherit;${open(s) ? 'border-left:5px solid var(--orange)' : ''}">
+    <div class="row" style="justify-content:space-between"><b>${s.source === 'ai_match' ? 'Group swap suggested by BarterHub' : 'Swap'} #${s.id}</b><span class="mute">${STATUS[s.status]} · ${fmtDate(s.created_at)}</span></div>
+    ${describe(s, im, nm)}</a>`).join('')}</div>`;
+}
+async function swapPage(id) {
+  if (!me) return needSignIn('see this swap');
+  const { swaps, im, nm } = await swapData([+id]);
+  const s = swaps[0];
+  if (!s) { view.innerHTML = '<div class="card empty">Swap not found.</div>'; return; }
+  const [{ data: msgs }, { data: conf }, { data: acc }, { data: disp }] = await Promise.all([
+    sb.from('swap_messages').select('*').eq('swap_id', s.id).order('created_at'),
+    sb.from('swap_confirmations').select('member_id').eq('swap_id', s.id),
+    sb.from('swap_acceptances').select('member_id').eq('swap_id', s.id),
+    sb.from('swap_disputes').select('*').eq('swap_id', s.id)]);
+  const people = [...new Set(s.swap_legs.flatMap(l => [l.from_member, l.to_member]))];
+  const open = s.swap_offers.find(o => o.status === 'open');
+  const iAccepted = (acc || []).some(a => a.member_id === me.id), iConfirmed = (conf || []).some(c => c.member_id === me.id);
+  const others = people.filter(p => p !== me.id);
+  const nameOf = id => id === me.id ? 'You' : esc((nm[id] || {}).display_name || 'Member');
+  let actions = '';
+  if (s.status === 'proposed') {
+    if (open && open.made_by === me.id) actions = `<p class="mute">Waiting for ${others.map(nameOf).join(', ')} to reply. Expires ${fmtDate(s.expires_at)}.</p><button class="danger" data-a="cancel">Withdraw offer</button>`;
+    else if (iAccepted) actions = `<p class="mute">You've accepted. Waiting for the others (${people.filter(p => !(acc || []).some(a => a.member_id === p)).map(nameOf).join(', ')}).</p>`;
+    else actions = `<div class="row"><button class="primary" data-a="accept">Accept</button>${s.source === 'ai_match' ? '' : '<button data-a="counter">Counter-offer</button>'}<button class="danger" data-a="decline">Decline</button></div>`;
+  } else if (s.status === 'accepted' || s.status === 'disputed') {
+    actions = iConfirmed ? `<p class="mute">You've confirmed. Waiting for: ${people.filter(p => !(conf || []).some(c => c.member_id === p)).map(nameOf).join(', ')}.</p>`
+      : `<p>Arrange the hand-over in messages below. Once you have your item, confirm it here. Credits move when everyone has confirmed.</p><button class="primary" data-a="confirm">I've received my item</button>`;
+    if (s.status === 'accepted') actions += `<div class="row" style="margin-top:10px">${(conf || []).length ? '' : '<button data-a="cancel">Cancel swap</button>'}<button class="danger" data-a="dispute">Something went wrong</button></div>`;
+  }
+  view.innerHTML = `<p><a href="#swaps">← All swaps</a></p>
+   <div class="card stack"><div class="row" style="justify-content:space-between"><h2>${s.source === 'ai_match' ? 'Group swap' : 'Swap'} #${s.id}</h2><span class="rate pending">${STATUS[s.status]}</span></div>
+    ${s.source === 'ai_match' ? `<p class="mute">BarterHub found this loop: everyone gets something they listed as wanted. All ${people.length} people must accept within 48 hours.</p>` : ''}
+    ${describe(s, im, nm)}
+    <p class="mute">People: ${people.map(nameOf).join(', ')}</p>
+    ${(disp || []).map(d => `<p class="rate ${d.status === 'open' ? 'unrealistic' : 'good'}" style="display:block;border-radius:10px;padding:8px 12px">Dispute: ${esc(d.reason)}${d.resolution ? ' — ' + esc(d.resolution) : ''}</p>`).join('')}
+    <div id="acts">${actions}</div></div>
+   ${s.swap_offers.length > 1 ? `<h3 style="margin-top:18px">Offer history</h3><div class="stack">${s.swap_offers.sort((a, b) => a.version - b.version).map(o =>
+     `<p class="mute">v${o.version} by ${o.made_by ? nameOf(o.made_by) : 'BarterHub'} · ${esc(o.status)} · credits ${o.terms.credits ?? '—'}</p>`).join('')}</div>` : ''}
+   <h3 style="margin-top:18px">Messages</h3>
+   <div class="stack" id="msgs">${(msgs || []).map(m => `<div class="card" style="${m.sender === me.id ? 'margin-left:15%;background:var(--greenbg)' : 'margin-right:15%'}">
+     <span class="mute">${nameOf(m.sender)} · ${fmtDate(m.created_at)}</span><br>${esc(m.body)}</div>`).join('') || '<p class="mute">No messages yet.</p>'}</div>
+   ${['proposed', 'accepted', 'disputed'].includes(s.status) ? `<form id="mf" class="row" style="margin-top:12px"><input id="mt" placeholder="Write a message" maxlength="2000" style="flex:1" required><button type="submit">Send</button></form>` : ''}
+   <div id="extra"></div>`;
+  const act = async (fn, args, okMsg) => { const { error } = await sb.rpc(fn, args); if (error) return fail(error); toast(okMsg); await loadMe(); swapPage(id); };
+  view.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    if (a === 'accept') { const { data, error } = await sb.rpc('accept_offer', { p_swap_id: s.id }); if (error) return fail(error);
+      toast(data === 'accepted' ? 'Agreed! Arrange the hand-over.' : 'Accepted — waiting for the others'); await loadMe(); swapPage(id); }
+    if (a === 'decline') act('decline_offer', { p_swap_id: s.id }, 'Declined');
+    if (a === 'cancel') act('cancel_swap', { p_swap_id: s.id }, 'Cancelled — any held credits returned');
+    if (a === 'confirm') { const { data, error } = await sb.rpc('confirm_received', { p_swap_id: s.id }); if (error) return fail(error);
+      toast(data === 'completed' ? 'Swap complete — credits moved' : 'Confirmed — waiting for the others'); await loadMe(); swapPage(id); }
+    if (a === 'counter') {
+      const other = others[0];
+      offerForm(document.getElementById('extra'), { other, swapId: s.id,
+        want: s.swap_legs.filter(l => l.to_member === me.id && l.item_id).map(l => ({ id: l.item_id })),
+        give: s.swap_legs.filter(l => l.from_member === me.id && l.item_id).map(l => l.item_id),
+        credits: s.swap_legs.filter(l => l.tokens > 0).reduce((t, l) => t + (l.from_member === me.id ? l.tokens : -l.tokens), 0) });
+      document.getElementById('extra').scrollIntoView({ behavior: 'smooth' });
+    }
+    if (a === 'dispute') {
+      document.getElementById('extra').innerHTML = `<form id="df" class="card stack" style="margin-top:14px"><h3>What went wrong?</h3>
+        <textarea id="dr" required placeholder="e.g. They didn't turn up, or the item wasn't as described"></textarea><button class="danger" type="submit">Raise dispute</button></form>`;
+      document.getElementById('df').onsubmit = e => { e.preventDefault(); act('raise_dispute', { p_swap_id: s.id, p_reason: document.getElementById('dr').value.trim() }, 'Dispute raised — we\'ll be in touch'); };
+    }
+  });
+  const mf = document.getElementById('mf');
+  if (mf) mf.onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('send_swap_message', { p_swap_id: s.id, p_body: document.getElementById('mt').value.trim() });
+    if (error) return fail(error); swapPage(id); };
+}
+
+/* ---------- Wallet ---------- */
+async function walletPage() {
+  if (!me) return needSignIn('see your credits');
+  await loadMe();
+  const { data: led } = await sb.from('token_ledger').select('*').order('created_at', { ascending: false }).limit(100);
+  const s = summary || {};
+  const pct = s.limit ? Math.min(100, Math.round(100 * s.balance / s.limit)) : 0;
+  view.innerHTML = `<h1>Credits</h1>
+   <div class="card stack"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><span class="mute">Balance</span><div class="cr" style="font-size:44px">${s.balance ?? 0}</div></div>
+    <div style="text-align:right"><span class="mute">Limit</span><div class="cr" style="font-size:22px">${s.limit ?? 0}</div></div></div>
+    <div style="height:12px;background:var(--greenbg);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div>
+    <p class="mute">Your limit grows by 25 every month you're a member, up to 500. Credits can't be bought or cashed out — they only even out swaps.
+     Credits from welcome bonuses and rewards fade by 10 a month if you're inactive; credits you get from other members in swaps never do.</p>
+    <p><b>Plan:</b> ${esc(s.tier === 'trial' ? 'Trial (full member features)' : s.tier === 'member' ? 'Member' : 'Free')}${s.trial_ends ? ' until ' + fmtDate(s.trial_ends) : ''}${s.founder ? ' · <b>Founder</b>' : ''}</p></div>
+   <h2 style="margin-top:20px">History</h2>
+   <div class="card"><table style="width:100%;border-collapse:collapse"><tbody>${(led || []).map(l => `<tr style="border-bottom:1px solid var(--line)">
+     <td style="padding:8px 0">${esc(REASON[l.reason] || l.reason)}<br><span class="mute">${fmtDate(l.created_at)}</span></td>
+     <td style="text-align:right;font-weight:700;white-space:nowrap;color:${l.amount > 0 ? 'var(--good)' : 'var(--bad)'}">${l.amount > 0 ? '+' : ''}${l.amount}</td></tr>`).join('') || '<tr><td class="mute">No credit history yet.</td></tr>'}</tbody></table></div>`;
+}
+
+/* ---------- Account ---------- */
+async function accountPage() {
+  if (me) {
+    await loadMe();
+    const s = summary || {};
+    view.innerHTML = `<h1>Me</h1><div class="card stack" style="max-width:520px">
+     <p class="mute">${esc(me.email)}</p>
+     <form id="pf"><label for="dn">Display name</label><input id="dn" value="${esc(s.display_name || '')}" maxlength="40" required>
+      <label for="ar">Area</label><input id="ar" value="${esc(s.area || '')}" maxlength="60" placeholder="e.g. Elgin, Ashburton">
+      <p></p><button class="primary" type="submit">Save</button></form>
+     <div class="row"><a class="btn" href="#mine" style="display:inline-flex;align-items:center">My items</a><a class="btn" href="#wallet" style="display:inline-flex;align-items:center">Credits</a><button id="so">Sign out</button></div></div>`;
+    document.getElementById('pf').onsubmit = async e => { e.preventDefault();
+      const { error } = await sb.from('members').update({ display_name: document.getElementById('dn').value.trim(), area: document.getElementById('ar').value.trim() || null }).eq('id', me.id);
+      if (error) return fail(error); toast('Saved'); };
+    document.getElementById('so').onclick = async () => { await sb.auth.signOut(); await loadMe(); location.hash = 'browse'; };
+    return;
+  }
+  view.innerHTML = `<div class="card stack" style="max-width:460px;margin:0 auto"><h1 id="ah">Join BarterHub</h1>
+   <p class="mute" id="ap">Free to join. New members get a 7-day trial with full features, plus starting credits — the first 1,000 members are Founders.</p>
+   <form id="af"><div id="joinOnly"><label for="nm">Your name</label><input id="nm" maxlength="40" autocomplete="name">
+    <label for="ar2">Area</label><input id="ar2" maxlength="60" placeholder="e.g. Elgin, Ashburton"></div>
+    <label for="em">Email</label><input id="em" type="email" required autocomplete="email">
+    <label for="pw">Password</label><input id="pw" type="password" required minlength="8" autocomplete="new-password">
+    <p></p><button class="primary" type="submit" id="asub">Create account</button></form>
+   <p class="mute"><a href="#" id="sw">Already a member? Sign in</a></p></div>`;
+  let joining = true;
+  document.getElementById('sw').onclick = e => { e.preventDefault(); joining = !joining;
+    document.getElementById('joinOnly').style.display = joining ? '' : 'none';
+    document.getElementById('ah').textContent = joining ? 'Join BarterHub' : 'Sign in';
+    document.getElementById('asub').textContent = joining ? 'Create account' : 'Sign in';
+    e.target.textContent = joining ? 'Already a member? Sign in' : 'New here? Create an account'; };
+  document.getElementById('af').onsubmit = async e => {
+    e.preventDefault();
+    const email = document.getElementById('em').value.trim(), password = document.getElementById('pw').value;
+    if (joining) {
+      const name = document.getElementById('nm').value.trim(), area = document.getElementById('ar2').value.trim();
+      try { localStorage.setItem('bh_profile', JSON.stringify({ name, area })); } catch (_) {}
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+      if (error) return fail(error);
+      if (!data.session) { view.innerHTML = `<div class="card empty"><h2>Check your email</h2><p>We've sent a link to ${esc(email)}. Open it to finish joining.</p></div>`; return; }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return fail(error);
+    }
+    await afterSignIn(); location.hash = 'browse';
+  };
+}
+async function afterSignIn() {
+  await loadMe();
+  let p = null; try { p = JSON.parse(localStorage.getItem('bh_profile') || 'null'); } catch (_) {}
+  if (me && p && p.name) {
+    await sb.from('members').update({ display_name: p.name, area: p.area || null }).eq('id', me.id);
+    try { localStorage.removeItem('bh_profile'); } catch (_) {}
+    await loadMe();
+  }
+  if (me) sb.rpc('mark_seen');
+}
+
+/* ---------- Router ---------- */
+async function route() {
+  const h = location.hash.slice(1) || 'browse';
+  const tab = h.startsWith('item') ? 'browse' : h.startsWith('swap') ? 'swaps' : ['mine', 'wallet'].includes(h) ? 'account' : h;
+  document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
+  window.scrollTo(0, 0);
+  try {
+    if (h === 'browse') await browse('have');
+    else if (h === 'wanted') await browse('want');
+    else if (h === 'list') listPage();
+    else if (h === 'mine') await minePage();
+    else if (h === 'swaps') await swapsPage();
+    else if (h.startsWith('swap-')) await swapPage(h.slice(5));
+    else if (h.startsWith('item-')) await itemPage(h.slice(5));
+    else if (h === 'wallet') await walletPage();
+    else if (h === 'account') await accountPage();
+    else await browse('have');
+  } catch (e) { fail(e); }
+}
+window.addEventListener('hashchange', route);
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') afterSignIn(); });
+(async () => { await afterSignIn(); route(); })();
+}
+</script>
+</body>
+</html>
