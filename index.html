@@ -104,6 +104,8 @@ nav.tabs .badge{background:var(--orange);color:#fff;border-radius:99px;font-size
 .grid.list .cr{font-size:16px}
 .grid.list .item .b>.row{flex:0 0 auto}
 .item .d{display:none}
+.acc{font-size:12px;font-weight:600;color:var(--mute)}.acc::before{content:'⇄ ';color:var(--orange)}
+.item .b>div{display:flex;flex-direction:column;gap:2px}
 </style>
 <div id="toast" role="status" aria-live="polite"></div>
 <main class="wrap" id="view"><p class="mute">Loading…</p></main>
@@ -117,6 +119,8 @@ const sb = supabase.createClient(URL_, KEY);
 const view = document.getElementById('view');
 const CATS = ['Food','Firewood','Garden','Tools','Animals & feed','Building','Household','Kids','Clothing','Books','Bikes & outdoors','Vehicles & parts','Other'];
 const CONDS = {new:'New',as_new:'As new',good:'Good',fair:'Fair',for_parts:'For parts'};
+const ACC = {both:'Goods or credits',goods:'Goods only',credits:'Credits only'};
+const accTag = it => it.kind === 'want' ? '' : `<span class="acc ${esc(it.accepts || 'both')}">${ACC[it.accepts || 'both']}</span>`;
 const RATE = {good:'Good ask',fair:'Fair ask',unrealistic:'Unrealistic ask',not_enough_data:'Not rated yet',pending:'Rating soon'};
 const REASON = {joining_grant:'Welcome credits',founder_bonus:'Founder bonus',listing_bonus:'Listed an item',swap_bonus:'Completed a swap',
   swap_hold:'Held for a swap',swap_refund:'Swap cancelled — returned',swap_payment:'Swap credits',swap_topup:'Swap top-up',
@@ -193,7 +197,7 @@ async function browse(kind) {
     const res = document.getElementById('results');
     if (!data.length) { res.innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing here yet.${me ? ' <a href="#list">List something</a>.' : ''}</div>`; return; }
     res.innerHTML = data.map(it => `<a class="item" href="#item-${it.id}">${isWant ? '' : thumb(it)}<div class="b">
-      <span class="t">${esc(it.title)}</span>
+      <div><span class="t">${esc(it.title)}</span>${accTag(it)}</div>
       ${isWant || !it.description ? '' : `<span class="d">${esc(it.description)}</span>`}
       ${isWant ? '' : `<span class="row" style="gap:6px"><span class="cr">${it.asking_credits ?? '—'} cr</span>${rateTag(it)}</span>`}
       <span class="mute who">${esc(it.owner_name)}${it.owner_area ? ' · ' + esc(it.owner_area) : ''}</span></div></a>`).join('');
@@ -218,6 +222,7 @@ async function itemPage(id) {
    <div class="stack"><h1>${esc(it.title)}</h1>
     ${it.kind === 'want' ? '<span class="rate pending">Wanted</span>' : `<div class="row"><span class="cr" style="font-size:26px">${it.asking_credits ?? '—'} credits</span>${rateTag(it)}</div>
     ${it.price_rating_note ? `<p class="mute">${esc(it.price_rating_note)}</p>` : ''}`}
+    ${it.kind === 'want' ? '' : `<p><b>Takes:</b> ${ACC[it.accepts || 'both']}</p>`}
     ${it.condition ? `<p><b>Condition:</b> ${esc(CONDS[it.condition])}</p>` : ''}
     ${it.category ? `<p><b>Category:</b> ${esc(it.category)}</p>` : ''}
     <p style="white-space:pre-wrap">${esc(it.description || '')}</p>
@@ -280,6 +285,7 @@ function listPage(edit) {
     <label for="ca">Category</label><select id="ca">${CATS.map(c => `<option ${c === it.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     <div id="haveOnly">
      <label for="co">Condition</label><select id="co">${Object.entries(CONDS).map(([k, v]) => `<option value="${k}" ${k === (it.condition || 'good') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+     <label for="ac">What you'll take for it</label><select id="ac">${Object.entries(ACC).map(([k, v]) => `<option value="${k}" ${k === (it.accepts || 'both') ? 'selected' : ''}>${v}</option>`).join('')}</select>
      <label for="pr">Your asking price (credits)</label><input id="pr" type="number" min="0" step="1" value="${it.asking_credits ?? ''}" placeholder="1 credit is about $1 of second-hand value">
      <p class="mute">We'll compare it with similar items and show whether it's a good, fair or unrealistic ask.</p>
      ${edit ? '' : `<label for="ph">Photos (up to 4)</label><input id="ph" type="file" accept="image/jpeg,image/png,image/webp" multiple>`}
@@ -298,7 +304,7 @@ function listPage(edit) {
       const pr = document.getElementById('pr').value;
       const row = { title: document.getElementById('ti').value.trim(), category: document.getElementById('ca').value,
         description: document.getElementById('de').value.trim() || null };
-      if (kind === 'have') { row.condition = document.getElementById('co').value; row.asking_credits = pr === '' ? null : parseInt(pr, 10); }
+      if (kind === 'have') { row.condition = document.getElementById('co').value; row.accepts = document.getElementById('ac').value; row.asking_credits = pr === '' ? null : parseInt(pr, 10); }
       if (edit) {
         const { error } = await sb.from('items').update(row).eq('id', edit.id);
         if (error) throw error;
