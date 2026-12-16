@@ -173,8 +173,8 @@ alter table public.flags
   add column reported_by uuid references public.members(id) on delete set null,
   add column report_kind text check (report_kind in ('scam','rude','unsafe','not_as_described','spam','other'));
 create index flags_reported_by_idx on public.flags(reported_by);
-create index flags_member_id_idx on public.flags(member_id);
-create index flags_item_id_idx on public.flags(item_id);
+create index if not exists flags_member_id_idx on public.flags(member_id);
+create index if not exists flags_item_id_idx on public.flags(item_id);
 
 create or replace function public.report_content(p_member uuid, p_item bigint, p_kind text, p_note text default null)
 returns text language plpgsql security definer set search_path = '' as $$
