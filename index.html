@@ -123,7 +123,7 @@ const RATE = {good:'Good ask',fair:'Fair ask',unrealistic:'Unrealistic ask',not_
 const REASON = {joining_grant:'Welcome Barter Credits',founder_bonus:'Founder bonus',listing_bonus:'Listed an item',swap_bonus:'Completed a swap',
   swap_hold:'Held for a swap',swap_refund:'Swap cancelled — returned',swap_payment:'From a swap',swap_topup:'Swap top-up',
   limit_adjustment:'Adjustment',admin_correction:'Correction',expiry:'Inactive month'};
-let me = null, summary = null;
+let me = null, summary = null, isAdmin = false;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const photo = p => `${URL_}/storage/v1/object/public/item-photos/${p.split('/').map(encodeURIComponent).join('/')}`;
@@ -150,10 +150,11 @@ async function loadMe() {
   if (me) {
     const r = await sb.rpc('my_summary');
     summary = r.data;
+    isAdmin = !!(await sb.rpc('is_admin')).data;
     pill.textContent = summary ? `${summary.balance} BC` : 'My account';
     pill.href = '#wallet';
     refreshBadge();
-  } else { pill.textContent = 'Sign in'; pill.href = '#account'; }
+  } else { isAdmin = false; pill.textContent = 'Sign in'; pill.href = '#account'; }
 }
 async function refreshBadge() {
   if (!me) return;
@@ -607,7 +608,7 @@ async function accountPage() {
       <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="ha" style="width:auto;min-height:0"${s.hide_area ? ' checked' : ''}> Hide my area from other members</label>
       ${s.verified_local ? '<p><span class="rate good">Verified local</span></p>' : ''}
       <p></p><button class="primary" type="submit">Save</button></form>
-     <div class="row"><a class="btn" href="#member-${esc(me.id)}" style="display:inline-flex;align-items:center">My profile</a><a class="btn" href="#mine" style="display:inline-flex;align-items:center">My items</a><a class="btn" href="#wallet" style="display:inline-flex;align-items:center">Barter Credits</a><button id="so">Sign out</button></div></div>`;
+     <div class="row"><a class="btn" href="#member-${esc(me.id)}" style="display:inline-flex;align-items:center">My profile</a><a class="btn" href="#mine" style="display:inline-flex;align-items:center">My items</a><a class="btn" href="#wallet" style="display:inline-flex;align-items:center">Barter Credits</a>${isAdmin ? '<a class="btn" href="#admin" style="display:inline-flex;align-items:center">Admin</a>' : ''}<button id="so">Sign out</button></div></div>`;
     document.getElementById('pf').onsubmit = async e => { e.preventDefault();
       const alias = document.getElementById('dn').value.trim();
       const bad = await aliasProblem(alias); if (bad) return toast(bad, true);
@@ -660,10 +661,69 @@ async function afterSignIn() {
   if (me) sb.rpc('mark_seen');
 }
 
+/* ---------- Admin (only for BarterHub admins; the database checks too) ---------- */
+const FLAG = { member_report: 'Member report', credit_ratio: 'Credits vs goods', repeat_pair: 'Same pair swapping a lot',
+  swap_limit_hit: 'Swap limit hit', repeated_items: 'Repeated items', stock_photo: 'Stock photo', bulk_new_stock: 'Bulk new stock', other: 'Other' };
+async function adminPage() {
+  if (!me) return needSignIn('use admin');
+  if (!isAdmin) { view.innerHTML = '<div class="card empty">Admins only.</div>'; return; }
+  const { data: q, error } = await sb.rpc('admin_queue');
+  if (error) return fail(error);
+  const who = (id, n) => id ? `<a href="#member-${esc(id)}">${esc(n || 'member')}</a>` : '';
+  const flagCard = f => `<div class="card stack" data-flag="${f.id}">
+    <div class="row"><strong>${esc(FLAG[f.reason] || f.reason)}</strong>${f.report_kind ? `<span class="rate unrealistic">${esc(REPORT[f.report_kind] || f.report_kind)}</span>` : ''}<span class="mute">${fmtDate(f.created_at)}</span></div>
+    <p>Member: ${who(f.member_id, f.member_name)} <span class="mute">(${esc(f.member_status)}, ${f.member_flag_count} flag${f.member_flag_count == 1 ? '' : 's'} ever)</span>
+    ${f.item_id ? `<br>Listing: <a href="#item-${f.item_id}">${esc(f.item_title)}</a> <span class="mute">(${esc(f.item_status)})</span>` : ''}
+    ${f.reported_by_name ? `<br><span class="mute">Reported by ${esc(f.reported_by_name)} (they are never told the outcome)</span>` : ''}</p>
+    ${f.detail ? `<p class="card" style="background:var(--greenbg)">${esc(f.detail)}</p>` : ''}
+    <label>Note (only admins see it)</label><input class="fnote" maxlength="1000" placeholder="What you decided and why">
+    <div class="row">
+      <button data-a="cleared">No problem — clear</button>
+      <button class="primary" data-a="actioned">Dealt with — close</button>
+      ${f.item_id && f.item_status === 'listed' ? '<button class="danger" data-a="takedown">Take listing down</button>' : ''}
+      ${f.member_id && f.member_id !== me.id ? (f.member_status === 'suspended'
+        ? '<button data-a="unsuspend">Lift suspension</button>' : '<button class="danger" data-a="suspend">Suspend member</button>') : ''}
+    </div></div>`;
+  const dispCard = d => `<div class="card stack" data-swap="${d.swap_id}">
+    <div class="row"><strong><a href="#swap-${d.swap_id}">Swap #${d.swap_id}</a></strong><span class="mute">${fmtDate(d.created_at)} · raised by ${esc(d.raised_by_name)}</span></div>
+    <p>${esc(d.reason)}</p><p class="mute">People: ${(d.people || []).map(esc).join(', ')}</p>
+    <label>Note to the members (required)</label><input class="dnote" maxlength="1000" placeholder="e.g. Both confirmed by message — completing">
+    <div class="row"><button class="primary" data-a="complete">Complete swap (credits move)</button><button class="danger" data-a="cancel">Cancel swap (refund, items back)</button></div></div>`;
+  const memRow = m => `<div class="card row" data-mem="${m.id}" style="justify-content:space-between">
+    <span>${who(m.id, m.display_name)} <span class="mute">${esc(m.area || '')} · ${m.token_balance} BC · ${esc(m.status)}</span></span>
+    <label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="checkbox" class="vl" style="width:auto;min-height:0"${m.verified_local ? ' checked' : ''}> Verified local</label></div>`;
+  view.innerHTML = `<h1>Admin</h1>
+    <h2>Flags and reports (${q.flags.length})</h2><div class="stack">${q.flags.map(flagCard).join('') || '<p class="mute">Nothing open.</p>'}</div>
+    <h2 style="margin-top:24px">Disputes (${q.disputes.length})</h2><div class="stack">${q.disputes.map(dispCard).join('') || '<p class="mute">Nothing open.</p>'}</div>
+    <h2 style="margin-top:24px">Members (${q.members.length})</h2><p class="mute">Tick "Verified local" once you've confirmed someone lives in their area (met them, or checked another way).</p>
+    <div class="stack">${q.members.map(memRow).join('')}</div>`;
+  view.querySelectorAll('[data-flag] button').forEach(b => b.onclick = async () => {
+    const card = b.closest('[data-flag]'), f = q.flags.find(x => x.id == card.dataset.flag), a = b.dataset.a;
+    const note = card.querySelector('.fnote').value.trim() || null;
+    let r;
+    if (a === 'takedown') r = await sb.rpc('admin_withdraw_item', { p_item_id: f.item_id });
+    else if (a === 'suspend' || a === 'unsuspend') {
+      if (a === 'suspend' && !confirm(`Suspend ${f.member_name}? Their listings and profile disappear until you lift it.`)) return;
+      r = await sb.rpc('admin_set_member_status', { p_member: f.member_id, p_status: a === 'suspend' ? 'suspended' : 'active' });
+    } else r = await sb.rpc('admin_close_flag', { p_flag_id: f.id, p_outcome: a, p_note: note });
+    if (r.error) return fail(r.error);
+    toast({ takedown: 'Listing taken down', suspend: 'Member suspended', unsuspend: 'Suspension lifted', cleared: 'Cleared', actioned: 'Closed' }[a]);
+    adminPage(); });
+  view.querySelectorAll('[data-swap] button').forEach(b => b.onclick = async () => {
+    const card = b.closest('[data-swap]'), note = card.querySelector('.dnote').value.trim();
+    if (!note) return toast('Add a short note for the members first', true);
+    if (!confirm(b.dataset.a === 'complete' ? 'Complete this swap? Credits move and it can\'t be undone.' : 'Cancel this swap? Held credits are refunded.')) return;
+    const { error } = await sb.rpc('admin_resolve_dispute', { p_swap_id: +card.dataset.swap, p_outcome: b.dataset.a, p_note: note });
+    if (error) return fail(error); toast('Dispute settled'); adminPage(); });
+  view.querySelectorAll('[data-mem] .vl').forEach(c => c.onchange = async () => {
+    const { error } = await sb.rpc('admin_set_verified', { p_member: c.closest('[data-mem]').dataset.mem, p_verified: c.checked });
+    if (error) { c.checked = !c.checked; return fail(error); } toast(c.checked ? 'Marked verified local' : 'Verified local removed'); });
+}
+
 /* ---------- Router ---------- */
 async function route() {
   const h = location.hash.slice(1) || 'browse';
-  const tab = h.startsWith('item') || h.startsWith('member') ? 'browse' : h.startsWith('swap') ? 'swaps' : ['mine', 'wallet'].includes(h) ? 'account' : h;
+  const tab = h.startsWith('item') || h.startsWith('member') ? 'browse' : h.startsWith('swap') ? 'swaps' : ['mine', 'wallet', 'admin'].includes(h) ? 'account' : h;
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
   window.scrollTo(0, 0);
   try {
@@ -677,6 +737,7 @@ async function route() {
     else if (h.startsWith('member-')) await memberPage(h.slice(7));
     else if (h === 'wallet') await walletPage();
     else if (h === 'account') await accountPage();
+    else if (h === 'admin') await adminPage();
     else await browse('have');
   } catch (e) { fail(e); }
 }
