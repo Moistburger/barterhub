@@ -177,6 +177,65 @@ function needSignIn(what) {
   view.innerHTML = `<div class="card empty"><h2>Sign in to ${esc(what)}</h2><p>You can browse without an account. To list or swap, sign up — it's free, and new members get a 7-day trial and starting Barter Credits.</p><a class="btn primary" href="#account" style="display:inline-flex;align-items:center">Sign up or sign in</a></div>`;
 }
 
+/* ---------- Trust: areas, badges, reviews, reports ---------- */
+let AREAS = null;
+async function areaList() {
+  if (AREAS) return AREAS;
+  const { data, error } = await sb.from('areas').select('id,name,region').order('sort');
+  AREAS = error ? [] : data;
+  return AREAS;
+}
+async function areaSelect(id, current) {
+  const list = await areaList(), groups = {};
+  list.forEach(a => (groups[a.region] = groups[a.region] || []).push(a));
+  return `<select id="${id}"><option value="">Choose your area</option>${Object.entries(groups).map(([g, as]) =>
+    `<optgroup label="${esc(g)}">${as.map(a => `<option value="${a.id}"${a.id === current ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
+const trustBits = w => [
+  w.verified_local ? '<span class="rate good">Verified local</span>' : '',
+  w.founder ? '<span class="rate pending">Founder</span>' : '',
+  w.review_count ? `<span class="rate fair" title="${w.review_count} review${w.review_count == 1 ? '' : 's'}">★ ${Number(w.rating).toFixed(1)} (${w.review_count})</span>` : ''].join(' ');
+const REPORT = { scam: 'Scam or fake', rude: 'Rude or abusive', unsafe: 'Unsafe or illegal', not_as_described: 'Not as described', spam: 'Spam', other: 'Something else' };
+function reportForm(box, target) {
+  box.innerHTML = `<form id="rf" class="card stack" style="margin-top:12px"><h3>Report ${target.item ? 'this listing' : esc(target.name || 'this member')}</h3>
+    <label for="rk">What's wrong?</label><select id="rk" required><option value="">Pick one</option>${Object.entries(REPORT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <label for="rn">More detail (optional)</label><textarea id="rn" maxlength="1000" placeholder="Only BarterHub sees this"></textarea>
+    <div class="row"><button class="danger" type="submit">Send report</button><button type="button" id="rc">Cancel</button></div></form>`;
+  document.getElementById('rc').onclick = () => box.innerHTML = '';
+  document.getElementById('rf').onsubmit = async e => { e.preventDefault();
+    const { data, error } = await sb.rpc('report_content', { p_member: target.member || null, p_item: target.item || null,
+      p_kind: document.getElementById('rk').value, p_note: document.getElementById('rn').value.trim() || null });
+    if (error) return fail(error);
+    box.innerHTML = `<p class="mute">${data === 'already' ? 'You have already reported this. BarterHub will look at it.' : 'Thanks. BarterHub will look at it. The member is not told who reported them.'}</p>`; };
+}
+
+/* ---------- Member profile ---------- */
+async function memberPage(id) {
+  const { data: p, error } = await sb.rpc('member_profile', { p_id: id });
+  if (error) return fail(error);
+  if (!p) { view.innerHTML = '<div class="card empty">This member is not available.</div>'; return; }
+  view.innerHTML = `<p><a href="javascript:history.back()">← Back</a></p>
+   <div class="card stack" style="max-width:620px"><h1>${esc(p.display_name)}</h1>
+    <p class="mute">${p.area ? esc(p.area) + ' · ' : ''}Member since ${esc(p.member_since)} · ${p.swaps_completed} swaps · ${p.listed} listed</p>
+    <div class="row">${trustBits(p)}</div>
+    ${p.review_count ? `<p style="font-size:20px"><span style="color:var(--orange)">${stars(p.rating)}</span> ${Number(p.rating).toFixed(1)} from ${p.review_count} review${p.review_count == 1 ? '' : 's'}</p>` : '<p class="mute">No reviews yet.</p>'}
+    <div class="stack">${p.reviews.map(r => `<div class="card"><span style="color:var(--orange)">${stars(r.rating)}</span> <span class="mute">${esc(r.by_name)} · ${fmtDate(r.created_at)}</span>${r.note ? `<br>${esc(r.note)}` : ''}</div>`).join('')}</div>
+    <div id="pact"></div><div id="pbox"></div></div>`;
+  const pact = document.getElementById('pact');
+  if (!me || p.is_me) { if (p.is_me) pact.innerHTML = '<p class="mute">This is how other members see you.</p>'; return; }
+  pact.innerHTML = `<div class="row"><button id="blk">${p.blocked_by_me ? 'Unblock' : 'Block'}</button><button class="danger" id="rpt">Report</button></div>
+    ${p.blocked_by_me ? '<p class="mute">You have blocked this member. You won\'t see their listings and you can\'t swap or message each other.</p>' : ''}`;
+  document.getElementById('rpt').onclick = () => reportForm(document.getElementById('pbox'), { member: p.id, name: p.display_name });
+  document.getElementById('blk').onclick = async () => {
+    if (!p.blocked_by_me && !confirm(`Block ${p.display_name}? You won't see their listings, and you can't swap or message each other. They aren't told.`)) return;
+    const { error } = p.blocked_by_me
+      ? await sb.from('member_blocks').delete().eq('blocker', me.id).eq('blocked', p.id)
+      : await sb.from('member_blocks').insert({ blocker: me.id, blocked: p.id });
+    if (error) return fail(error);
+    toast(p.blocked_by_me ? 'Unblocked' : 'Blocked'); memberPage(id); };
+}
+
 /* ---------- Browse / Wanted ---------- */
 async function browse(kind) {
   const isWant = kind === 'want';
@@ -231,13 +290,15 @@ async function itemPage(id) {
     ${it.condition ? `<p><b>Condition:</b> ${esc(CONDS[it.condition])}</p>` : ''}
     ${it.category ? `<p><b>Category:</b> ${esc(it.category)}</p>` : ''}
     <p style="white-space:pre-wrap">${esc(it.description || '')}</p>
-    <p class="mute">Listed by <b>${esc(who.display_name || 'a member')}</b>${who.area ? ' · ' + esc(who.area) : ''}${who.founder ? ' · Founder' : ''} · ${who.swaps_completed || 0} swaps</p>
-    <div id="act"></div></div></div>`;
+    <p class="mute">Listed by <a href="#member-${esc(it.owner_id)}"><b>${esc(who.display_name || 'a member')}</b></a>${who.area ? ' · ' + esc(who.area) : ''} · ${who.swaps_completed || 0} swaps</p>
+    <div class="row">${trustBits(who)}</div>
+    <div id="act"></div><div id="rbox"></div></div></div>`;
   const act = document.getElementById('act');
   if (it.kind === 'want' || it.status !== 'listed') return;
   if (!me) { act.innerHTML = '<a class="btn primary" href="#account" style="display:inline-flex;align-items:center">Sign up to swap for this</a>'; return; }
   if (mine) { act.innerHTML = '<p class="mute">This is your listing. Manage it under <a href="#mine">My items</a>.</p>'; return; }
-  act.innerHTML = '<button class="primary" id="offerBtn">Make an offer</button>';
+  act.innerHTML = '<div class="row"><button class="primary" id="offerBtn">Make an offer</button><button id="repBtn">Report listing</button></div>';
+  document.getElementById('repBtn').onclick = () => reportForm(document.getElementById('rbox'), { item: it.id });
   document.getElementById('offerBtn').onclick = () => offerForm(act, { other: it.owner_id, want: [it], swapId: null });
 }
 
@@ -373,6 +434,25 @@ async function minePage() {
 }
 
 /* ---------- Swaps ---------- */
+async function reviewBox(s, others, nameOf) {
+  const box = document.createElement('div');
+  box.className = 'card stack'; box.style.marginTop = '14px';
+  document.getElementById('acts').after(box);
+  const { data: mine } = await sb.from('swap_reviews').select('reviewee,rating,note').eq('swap_id', s.id).eq('reviewer', me.id);
+  const done = Object.fromEntries((mine || []).map(r => [r.reviewee, r]));
+  box.innerHTML = `<h3>How did it go?</h3><p class="mute">Your rating shows on their profile and helps other members trust them.</p>` + others.map(o => {
+    const r = done[o];
+    return `<form data-rv="${esc(o)}" class="stack" style="border-top:1px solid var(--line);padding-top:10px">
+      <b>${nameOf(o)}</b>${r ? ` <span class="mute">You gave <span style="color:var(--orange)">${stars(r.rating)}</span></span>` : ''}
+      <select name="rating" required aria-label="Rating"><option value="">Pick a rating</option>${[5, 4, 3, 2, 1].map(n =>
+        `<option value="${n}"${r && r.rating === n ? ' selected' : ''}>${stars(n)} ${['', 'Poor', 'Not great', 'OK', 'Good', 'Excellent'][n]}</option>`).join('')}</select>
+      <textarea name="note" maxlength="500" placeholder="A few words for other members (optional)">${esc(r ? r.note || '' : '')}</textarea>
+      <button class="primary" type="submit">${r ? 'Update review' : 'Leave review'}</button></form>`; }).join('');
+  box.querySelectorAll('[data-rv]').forEach(f => f.onsubmit = async e => { e.preventDefault();
+    const { error } = await sb.rpc('leave_review', { p_swap_id: s.id, p_reviewee: f.dataset.rv, p_rating: +f.querySelector('[name=rating]').value, p_note: f.querySelector('[name=note]').value.trim() || null });
+    if (error) return fail(error); toast('Thanks for the review'); box.remove(); reviewBox(s, others, nameOf); });
+}
+
 const STATUS = { proposed: 'Waiting for a reply', accepted: 'Agreed — hand-over next', disputed: 'In dispute', completed: 'Completed',
   declined: 'Declined', cancelled: 'Cancelled', expired: 'Expired' };
 async function swapData(ids) {
@@ -431,7 +511,7 @@ async function swapPage(id) {
    <div class="card stack"><div class="row" style="justify-content:space-between"><h2>${s.source === 'ai_match' ? 'Group swap' : 'Swap'} #${s.id}</h2><span class="rate pending">${STATUS[s.status]}</span></div>
     ${s.source === 'ai_match' ? `<p class="mute">BarterHub found this loop: everyone gets something they listed as wanted. All ${people.length} people must accept within 48 hours.</p>` : ''}
     ${describe(s, im, nm)}
-    <p class="mute">People: ${people.map(nameOf).join(', ')}</p>
+    <p class="mute">People: ${people.map(p => p === me.id ? 'You' : `<a href="#member-${esc(p)}">${nameOf(p)}</a>`).join(', ')}</p>
     ${(disp || []).map(d => `<p class="rate ${d.status === 'open' ? 'unrealistic' : 'good'}" style="display:block;border-radius:10px;padding:8px 12px">Dispute: ${esc(d.reason)}${d.resolution ? ' — ' + esc(d.resolution) : ''}</p>`).join('')}
     <div id="acts">${actions}</div></div>
    ${s.swap_offers.length > 1 ? `<h3 style="margin-top:18px">Offer history</h3><div class="stack">${s.swap_offers.sort((a, b) => a.version - b.version).map(o =>
@@ -441,6 +521,7 @@ async function swapPage(id) {
      <span class="mute">${nameOf(m.sender)} · ${fmtDate(m.created_at)}</span><br>${esc(m.body)}</div>`).join('') || '<p class="mute">No messages yet.</p>'}</div>
    ${['proposed', 'accepted', 'disputed'].includes(s.status) ? `<form id="mf" class="row" style="margin-top:12px"><input id="mt" placeholder="Write a message" maxlength="2000" style="flex:1" required><button type="submit">Send</button></form>` : ''}
    <div id="extra"></div>`;
+  if (s.status === 'completed') reviewBox(s, others, nameOf);
   const act = async (fn, args, okMsg) => { const { error } = await sb.rpc(fn, args); if (error) return fail(error); toast(okMsg); await loadMe(); swapPage(id); };
   view.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
@@ -521,13 +602,17 @@ async function accountPage() {
      <p class="mute">${esc(me.email)}</p>
      <form id="pf"><label for="dn">Alias</label><input id="dn" value="${esc(s.display_name || '')}" minlength="3" maxlength="20" required>
       <p class="mute">What other members see. Not your real name unless you want it to be.</p>
-      <label for="ar">Area</label><input id="ar" value="${esc(s.area || '')}" maxlength="60" placeholder="e.g. Elgin, Ashburton">
+      <label for="ar">Area</label>${await areaSelect('ar', s.area_id)}
+      <p class="mute">Members see your area, never your address.</p>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="ha" style="width:auto;min-height:0"${s.hide_area ? ' checked' : ''}> Hide my area from other members</label>
+      ${s.verified_local ? '<p><span class="rate good">Verified local</span></p>' : ''}
       <p></p><button class="primary" type="submit">Save</button></form>
-     <div class="row"><a class="btn" href="#mine" style="display:inline-flex;align-items:center">My items</a><a class="btn" href="#wallet" style="display:inline-flex;align-items:center">Barter Credits</a><button id="so">Sign out</button></div></div>`;
+     <div class="row"><a class="btn" href="#member-${esc(me.id)}" style="display:inline-flex;align-items:center">My profile</a><a class="btn" href="#mine" style="display:inline-flex;align-items:center">My items</a><a class="btn" href="#wallet" style="display:inline-flex;align-items:center">Barter Credits</a><button id="so">Sign out</button></div></div>`;
     document.getElementById('pf').onsubmit = async e => { e.preventDefault();
       const alias = document.getElementById('dn').value.trim();
       const bad = await aliasProblem(alias); if (bad) return toast(bad, true);
-      const { error } = await sb.from('members').update({ display_name: alias, area: document.getElementById('ar').value.trim() || null }).eq('id', me.id);
+      const { error } = await sb.from('members').update({ display_name: alias, area_id: +document.getElementById('ar').value || null,
+        hide_area: document.getElementById('ha').checked }).eq('id', me.id);
       if (error) return fail(error.code === '23505' ? 'That alias is taken. Try another.' : error); toast('Saved'); };
     document.getElementById('so').onclick = async () => { await sb.auth.signOut(); await loadMe(); location.hash = 'browse'; };
     return;
@@ -536,7 +621,7 @@ async function accountPage() {
    <p class="mute" id="ap">Free to join. New members get a 7-day trial with full features, plus starting Barter Credits — the first 1,000 members are Founders.</p>
    <form id="af"><div id="joinOnly"><label for="nm">Alias</label><input id="nm" minlength="3" maxlength="20" autocomplete="nickname" placeholder="e.g. PaddockPete">
     <p class="mute">What other members see. 3–20 letters, numbers, spaces, . _ -</p>
-    <label for="ar2">Area</label><input id="ar2" maxlength="60" placeholder="e.g. Elgin, Ashburton"></div>
+    <label for="ar2">Area</label>${await areaSelect('ar2', null)}</div>
     <label for="em">Email</label><input id="em" type="email" required autocomplete="email">
     <label for="pw">Password</label><input id="pw" type="password" required minlength="8" autocomplete="new-password">
     <p></p><button class="primary" type="submit" id="asub">Create account</button></form>
@@ -551,9 +636,9 @@ async function accountPage() {
     e.preventDefault();
     const email = document.getElementById('em').value.trim(), password = document.getElementById('pw').value;
     if (joining) {
-      const alias = document.getElementById('nm').value.trim(), area = document.getElementById('ar2').value.trim();
+      const alias = document.getElementById('nm').value.trim(), area_id = +document.getElementById('ar2').value || null;
       const bad = await aliasProblem(alias); if (bad) return toast(bad, true);
-      try { localStorage.setItem('bh_profile', JSON.stringify({ area })); } catch (_) {}
+      try { localStorage.setItem('bh_profile', JSON.stringify({ area_id })); } catch (_) {}
       const { data, error } = await sb.auth.signUp({ email, password, options: { data: { alias }, emailRedirectTo: location.origin + location.pathname } });
       if (error) return fail(error);
       if (!data.session) { view.innerHTML = `<div class="card empty"><h2>Check your email</h2><p>We've sent a link to ${esc(email)}. Open it to finish joining.</p></div>`; return; }
@@ -567,8 +652,8 @@ async function accountPage() {
 async function afterSignIn() {
   await loadMe();
   let p = null; try { p = JSON.parse(localStorage.getItem('bh_profile') || 'null'); } catch (_) {}
-  if (me && p && p.area) {
-    await sb.from('members').update({ area: p.area }).eq('id', me.id);
+  if (me && p && (p.area_id || p.area)) {
+    await sb.from('members').update(p.area_id ? { area_id: p.area_id } : { area: p.area }).eq('id', me.id);
     try { localStorage.removeItem('bh_profile'); } catch (_) {}
     await loadMe();
   }
@@ -578,7 +663,7 @@ async function afterSignIn() {
 /* ---------- Router ---------- */
 async function route() {
   const h = location.hash.slice(1) || 'browse';
-  const tab = h.startsWith('item') ? 'browse' : h.startsWith('swap') ? 'swaps' : ['mine', 'wallet'].includes(h) ? 'account' : h;
+  const tab = h.startsWith('item') || h.startsWith('member') ? 'browse' : h.startsWith('swap') ? 'swaps' : ['mine', 'wallet'].includes(h) ? 'account' : h;
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
   window.scrollTo(0, 0);
   try {
@@ -589,6 +674,7 @@ async function route() {
     else if (h === 'swaps') await swapsPage();
     else if (h.startsWith('swap-')) await swapPage(h.slice(5));
     else if (h.startsWith('item-')) await itemPage(h.slice(5));
+    else if (h.startsWith('member-')) await memberPage(h.slice(7));
     else if (h === 'wallet') await walletPage();
     else if (h === 'account') await accountPage();
     else await browse('have');
